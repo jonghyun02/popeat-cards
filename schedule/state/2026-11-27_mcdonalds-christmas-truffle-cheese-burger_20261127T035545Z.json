@@ -4,8 +4,13 @@
   "slug": "mcdonalds-christmas-truffle-cheese-burger",
   "item_id": "00bab780ef68be9d",
   "attempt": 1,
-  "status": "sending",
+  "status": "published",
   "creation_id": "18133562749865735",
   "caption_fp": "0537bd809ab5ea7e",
-  "sent_at": "2026-11-29T10:11:48+00:00"
+  "sent_at": "2026-11-29T10:11:48+00:00",
+  "media_id": "18080251949757365",
+  "permalink": "https://www.instagram.com/p/DgUlftwm5DF/",
+  "published_at": "2026-11-29T10:11:54+00:00",
+  "error": null,
+  "note": ""
 }
