@@ -1,0 +1,22 @@
+{
+  "qid": "2026-12-01_dunkin-snoopy-dot-donut-new_20261201T102118Z",
+  "account": "weekend",
+  "date": "2026-12-01",
+  "slug": "dunkin-snoopy-dot-donut-new",
+  "item_id": "27e9d7da3d1e0dac",
+  "caption": "던킨에 스누피 도넛 떴어요 🍩\n던킨 공식 사이트에 NEW 메뉴 3종이 새로 올라왔어요\n스누피 닷 도넛은 스트로베리&바바리안 필링에 알록달록 스프링클 가득, 초코 1개·화이트 1개 구성이에요\n✔ 찰리 브라운 츄이링\n✔ 더블 카카오 초코칩\n\n#던킨 #던킨신메뉴 #스누피도넛 #스누피닷도넛 #찰리브라운 #피너츠 #도넛맛집 #신메뉴 #디저트추천 #크리스마스디저트",
+  "images": [
+    "2026-12-01/dunkin-snoopy-dot-donut-new/01.jpg",
+    "2026-12-01/dunkin-snoopy-dot-donut-new/02.jpg",
+    "2026-12-01/dunkin-snoopy-dot-donut-new/03.jpg",
+    "2026-12-01/dunkin-snoopy-dot-donut-new/04.jpg"
+  ],
+  "sha256": [
+    "3156acfccb31c3816ca41b44142864359c95d92db285c7b12d031461d25ae1f2",
+    "fd53f3ab2b758367bfa42dbd7b75714acdabaa07ce11458fec7464fdaf6c33d7",
+    "ea58d44ea58d2d635b4c9dffcfa0b2c674082696c8b4dd6a0279943aadb5daa7",
+    "9a032bf54b2f62b0e92bf623c3b0c5ad895973e0f1f6b8f13102b0f72eaff2d5"
+  ],
+  "queued_at": "2026-12-01T10:21:18+00:00",
+  "seq": 1
+}
