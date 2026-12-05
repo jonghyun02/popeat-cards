@@ -4,8 +4,13 @@
   "slug": "dunkin-snoopy-dot-donut-new",
   "item_id": "27e9d7da3d1e0dac",
   "attempt": 1,
-  "status": "sending",
+  "status": "published",
   "creation_id": "18134634871865735",
   "caption_fp": "77559367a0a83521",
-  "sent_at": "2026-12-05T10:32:26+00:00"
+  "sent_at": "2026-12-05T10:32:26+00:00",
+  "media_id": "18363421006223446",
+  "permalink": "https://www.instagram.com/p/DgkEgrdFD-z/",
+  "published_at": "2026-12-05T10:32:32+00:00",
+  "error": null,
+  "note": ""
 }
