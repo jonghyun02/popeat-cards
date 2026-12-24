@@ -4,8 +4,13 @@
   "slug": "baskin-robbins-mint-choco-fruity-play",
   "item_id": "7dc7da233c41f11a",
   "attempt": 1,
-  "status": "sending",
+  "status": "published",
   "creation_id": "18138115732865735",
   "caption_fp": "4f74e8571f42f902",
-  "sent_at": "2026-12-24T08:43:02+00:00"
+  "sent_at": "2026-12-24T08:43:02+00:00",
+  "media_id": "17905484319613010",
+  "permalink": "https://www.instagram.com/p/DhUzGAcFdWa/",
+  "published_at": "2026-12-24T08:43:08+00:00",
+  "error": null,
+  "note": ""
 }
