@@ -1,4 +1,7 @@
-"""POP&EAT 예약 게시 — GitHub Actions(이미지 저장소 popeat-cards)에서 15분마다 실행한다. 표준 라이브러리만 쓴다.
+"""POP&EAT 예약 게시 — GitHub Actions(이미지 저장소 popeat-cards)에서 실행한다. 표준 라이브러리만 쓴다.
+
+GitHub 의 정시 실행(cron)은 15분마다 걸어도 실제로는 하루 두 번쯤만 돈다 (2026-12 확인: 18시쯤·새벽 1~2시쯤 → 하루 1개만 올라감).
+그래서 한 번 켜지면 그날 몫이 다 올라갈 때까지 기다리며 POLL_MIN 분마다 확인한다 (--watch 분, 시간이 다 되면 워크플로가 이어서 켬).
 
 이 파일이 원본이고, `cardnews schedule setup` 이 저장소의 schedule/run.py 로 복사한다 (저장소에서 직접 고치지 말 것).
 
@@ -47,6 +50,7 @@ MEDIA_LOOKUP = 25
 CONTAINER_TTL_H = 24                                # 컨테이너는 만든 지 24시간이 지나면 만료
 POLL_SEC, POLL_MAX_SEC = 60, 300                    # 컨테이너 상태: 문서 권장 1분에 한 번, 5분 이내
 MAX_ATTEMPTS = 3                                    # 이만큼 보내도 안 올라가면 failed (PC 가 받아 예약 해제)
+POLL_MIN = 10                                       # --watch: 확인 간격
 STUCK_ALERT_H = 2                                   # sending 을 이만큼 확인 못 하면 실패 메일(종료 코드 1)
 AUTH_CODES = {"190", "102", "10", "200"}            # 토큰 만료·무효·권한 — 게시물 탓이 아니라 실행 전체를 멈춤
 TRANSIENT_CODES = {"1", "2", "4", "17", "32", "613"}  # 일시 오류·한도: 실패로 적지 않고 다음 실행에서 다시
@@ -256,14 +260,27 @@ class Repo:
         self.root, self._run, self.branch = root, run, branch
 
     def git(self, *args: str) -> str:
-        r = self._run(["git", *args], cwd=str(self.root), capture_output=True, text=True, encoding="utf-8",
-                      errors="replace")
+        try:
+            r = self._run(["git", *args], cwd=str(self.root), capture_output=True, text=True, encoding="utf-8",
+                          errors="replace", timeout=180)
+        except subprocess.TimeoutExpired as e:
+            raise RuntimeError(f"git {args[0]} 이(가) {e.timeout}초 안에 끝나지 않음") from e
         if r.returncode != 0:
             raise RuntimeError(f"git {args[0]} 실패: {(r.stderr or r.stdout).strip()[-300:]}")
         return r.stdout
 
     def head(self) -> str:
         return self.git("rev-parse", "HEAD").strip()
+
+    def refresh(self) -> None:
+        """GitHub 에 있는 그대로 맞춘다 (--watch 로 오래 도는 동안 새로 올라온 예약·취소를 봄). 푸시하지 못한 state 는 버린다:
+        sending 을 못 올렸으면 보내지 않았고, 결과를 못 올렸으면 sending 이 남아 있어 settle 이 다시 확인한다."""
+        try:
+            self.git("rebase", "--abort")
+        except RuntimeError:
+            pass                                            # 하던 rebase 가 없음 (보통)
+        self.git("fetch", "-q", "origin", self.branch)
+        self.git("reset", "-q", "--hard", f"origin/{self.branch}")
 
     def queue(self) -> dict[str, dict]:
         return _load_dir(self.root / "schedule" / "queue")
@@ -445,7 +462,7 @@ def run(now: datetime, g: Graph, repo: Repo, ig_id: str, repo_name: str, *, dry_
     gap = timedelta(minutes=int(cfg.get("min_gap_min", 120)))
     log(f"오늘 올라간 게시물 {today}개 · 마지막 {last.astimezone(KST).strftime('%m-%d %H:%M') if last else '없음'} · "
         f"예약 대기 {len(waiting)}개")
-    out = {"alerts": alerts}
+    out = {"alerts": alerts, "today": today, "slots": len(slots)}
     if today >= due:
         return out | {"action": "none", "reason": "지난 시각만큼 이미 올림"}
     if last and now - last < gap:
@@ -495,10 +512,51 @@ def alert_hour(root: Path) -> int:
         return parse_windows(DEFAULT_CONFIG["windows"])[0][0] // 60
 
 
+def watch(step, refresh, cfg: dict, minutes: int, *, log=print, clock=lambda: datetime.now(KST), sleep=time.sleep,
+          early: bool = False) -> tuple[list[str], bool]:
+    """그날 몫이 다 올라갈 때까지 POLL_MIN 분마다 step 을 부른다. → (경고들, 시간이 다 돼 이어서 켜야 하는지).
+    첫 시간대 전(새벽)이나 마지막 시간대가 지난 밤이면 한 번만 확인하고 끝낸다 (early: 아침에 매일 작업이 켠 것이라 첫 시간대를 기다림).
+    오류는 적고 다음 확인에서 다시. 토큰 오류는 세 번 이어질 때만 멈춘다."""
+    wins = parse_windows(cfg.get("windows") or DEFAULT_CONFIG["windows"])
+    start = clock().astimezone(KST)
+    day0 = start.replace(hour=0, minute=0, second=0, microsecond=0)
+    opens, closes = day0 + timedelta(minutes=wins[0][0] - 60), day0 + timedelta(minutes=min(wins[-1][1] + 110, 24 * 60 - 10))
+    limit, alerts, auth = start + timedelta(minutes=minutes), [], 0
+    while True:
+        out = {}
+        try:
+            refresh()
+            out = step()
+            auth = 0
+            for m in out.get("alerts") or []:
+                log(f"[확인 필요] {m}")
+                alerts.append(m)
+            log(json.dumps(out, ensure_ascii=False))
+        except IGError as e:
+            if str(e.code) in AUTH_CODES or e.status == 401:
+                auth += 1
+                if auth >= 3:
+                    raise
+            log(f"인스타그램 API 오류 — 다음 확인에서 다시: {e}")
+        except Exception as e:  # noqa: BLE001 - 한 번의 오류로 그날 게시가 모두 멈추지 않게 (보낸 것은 state 의 sending 으로 확인)
+            log(f"오류 — 다음 확인에서 다시: {type(e).__name__}: {e}")
+        now = clock().astimezone(KST)
+        if out.get("slots") and out.get("today", 0) >= out["slots"]:
+            log("오늘 몫을 다 올렸습니다")
+            return alerts, False
+        if (now < opens and not early) or now >= closes:
+            return alerts, False
+        if now >= limit:
+            return alerts, True
+        nxt = min([s for s in plan_slots(now.date(), cfg) if s > now] + [now + timedelta(minutes=POLL_MIN)])
+        sleep(max(5.0, min((nxt - now).total_seconds() + 5, POLL_MIN * 60)))
+
+
 def main(argv: list[str] | None = None) -> int:
     """종료 코드 1 = 사람이 봐야 함 (GitHub 가 실패 메일을 보냄): 토큰 문제, 예약 게시 실패, 오래 확인 못 한 게시 요청."""
     ap = argparse.ArgumentParser(description="POP&EAT 예약 게시 (GitHub Actions)")
     ap.add_argument("--dry-run", action="store_true", help="확인만 (게시·커밋 안 함)")
+    ap.add_argument("--watch", type=int, default=0, metavar="분", help="그날 몫이 다 올라갈 때까지 이만큼 기다리며 확인")
     a = ap.parse_args(argv)
     token, ig_id = os.environ.get("IG_ACCESS_TOKEN", ""), os.environ.get("IG_USER_ID", "")
     repo_name = os.environ.get("GITHUB_REPOSITORY", "")
@@ -510,6 +568,19 @@ def main(argv: list[str] | None = None) -> int:
         repo.git("config", "user.name", "popeat-scheduler")
         repo.git("config", "user.email", "41898282+github-actions[bot]@users.noreply.github.com")
     log = lambda m: print(redact(str(m), token), flush=True)  # noqa: E731
+    if a.watch and not a.dry_run:
+        cfg = DEFAULT_CONFIG | _load_json(repo.root / "schedule" / "config.json")
+        try:
+            alerts, again = watch(lambda: run(datetime.now(KST), Graph(token), repo, ig_id, repo_name, log=log),
+                                  repo.refresh, cfg, a.watch, log=log,
+                                  early=os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch")
+        except IGError as e:
+            log(f"[확인 필요] 인스타그램 토큰 문제로 예약 게시가 멈췄습니다 — PC 에서 cardnews token status 로 확인하세요: {e}")
+            return 1
+        if again and os.environ.get("GITHUB_OUTPUT"):
+            with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
+                f.write("again=true\n")
+        return 1 if alerts else 0
     try:
         out = run(datetime.now(KST), Graph(token), repo, ig_id, repo_name, dry_run=a.dry_run, log=log)
     except IGError as e:

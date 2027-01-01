@@ -11,17 +11,24 @@ on:
         default: true
 permissions:
   contents: write
+  actions: write      # 시간이 다 되면 자기 자신을 이어서 켬
 concurrency:
   group: popeat-publish
   cancel-in-progress: false
 jobs:
   publish:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 350   # 한 번 켜지면 그날 몫이 다 올라갈 때까지 기다림 (정시 실행이 하루 두 번쯤만 돌아서)
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
       - name: 예약 게시
-        run: python3 schedule/run.py ${{ (github.event_name == 'workflow_dispatch' && inputs.dry_run) && '--dry-run' || '' }}
+        id: post
+        run: python3 schedule/run.py ${{ (github.event_name == 'workflow_dispatch' && inputs.dry_run) && '--dry-run' || '--watch 320' }}
         env:
           IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
           IG_USER_ID: ${{ secrets.IG_USER_ID }}
+      - name: 오늘 몫이 남았으면 이어서 켜기
+        if: always() && steps.post.outputs.again == 'true'
+        run: gh workflow run publish.yml -R ${{ github.repository }} -f dry_run=false
+        env:
+          GH_TOKEN: ${{ github.token }}
